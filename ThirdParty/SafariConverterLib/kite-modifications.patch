@@ -1,0 +1,365 @@
+diff -ruN a/Sources/ContentBlockerConverter/Compiler/BlockerEntryFactory.swift b/Sources/ContentBlockerConverter/Compiler/BlockerEntryFactory.swift
+--- a/Sources/ContentBlockerConverter/Compiler/BlockerEntryFactory.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/Compiler/BlockerEntryFactory.swift	2026-12-07 22:16:23
+@@ -160,13 +160,32 @@
+         var baseTrigger = BlockerEntry.Trigger(urlFilter: urlFilter)
+ 
+         try addResourceType(rule: rule, trigger: &baseTrigger)
+-        addLoadContext(rule: rule, trigger: &baseTrigger)
++
++        let popupHasSubdocument =
++            rule.isOptionEnabled(option: .popup)
++            && rule.hasContentType(contentType: .subdocument)
++        let popupHasDocument =
++            rule.isOptionEnabled(option: .popup)
++            && rule.isOptionEnabled(option: .document)
++        if !popupHasSubdocument && !popupHasDocument {
++            addLoadContext(rule: rule, trigger: &baseTrigger)
++        }
+         addThirdParty(rule: rule, trigger: &baseTrigger)
+         addMatchCase(rule: rule, trigger: &baseTrigger)
+ 
+         updateTriggerForDocumentLevelExceptionRules(rule: rule, trigger: &baseTrigger)
+ 
+-        return try createTriggersWithDomainOptions(rule: rule, baseTrigger: baseTrigger)
++        var baseTriggers = [baseTrigger]
++        if popupHasSubdocument && !popupHasDocument {
++            var subdocumentTrigger = baseTrigger
++            subdocumentTrigger.resourceType = ["document"]
++            addLoadContext(rule: rule, trigger: &subdocumentTrigger)
++            baseTriggers.append(subdocumentTrigger)
++        }
++
++        return try baseTriggers.flatMap {
++            try createTriggersWithDomainOptions(rule: rule, baseTrigger: $0)
++        }
+     }
+ 
+     /// Validates if the cosmetic rule can be converted into a content blocker rule.
+@@ -453,8 +472,13 @@
+         }
+ 
+         if rule.isOptionEnabled(option: .popup) {
+-            // Make sure that $popup only target document to avoid false positive blocking.
+-            types = ["document"]
++            let usesSeparateSubdocumentTrigger =
++                rule.hasContentType(contentType: .subdocument)
++                && !rule.isOptionEnabled(option: .document)
++            if !usesSeparateSubdocumentTrigger && !types.contains("document") {
++                types.append("document")
++            }
++            types.append("popup")
+         }
+ 
+         if !types.isEmpty {
+diff -ruN a/Sources/ContentBlockerConverter/Compiler/CompilationResult.swift b/Sources/ContentBlockerConverter/Compiler/CompilationResult.swift
+--- a/Sources/ContentBlockerConverter/Compiler/CompilationResult.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/Compiler/CompilationResult.swift	2026-12-07 22:16:23
+@@ -16,6 +16,9 @@
+     /// Example: `##.banner`
+     var cssBlockingWide: [BlockerEntry] = []
+ 
++    /// Kite local patch: generic selectors exported instead of `cssBlockingWide` entries.
++    var exportedWideSelectors: [String] = []
++
+     /// Elemhide rules (##) - generic domain sensitive
+     ///
+     /// Example: `~example.org##.banner`
+diff -ruN a/Sources/ContentBlockerConverter/Compiler/Compiler.swift b/Sources/ContentBlockerConverter/Compiler/Compiler.swift
+--- a/Sources/ContentBlockerConverter/Compiler/Compiler.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/Compiler/Compiler.swift	2026-12-07 22:16:23
+@@ -20,6 +20,9 @@
+ 
+     /// Compiles the list of AdGuard rules into an intermediate compilation result object
+     /// that later will be converted to JSON.
++    /// Kite local patch: collect generic selectors instead of building wide rules.
++    var exportWideSelectors = false
++
+     func compileRules(rules: [Rule], progress: Progress? = nil) -> CompilationResult {
+         var shouldContinue: Bool {
+             !(progress?.isCancelled ?? false)
+@@ -74,9 +77,10 @@
+ 
+         // Stage 2. Compact cosmetic rules.
+ 
+-        let cssCompact = Compiler.compactCssRules(cssBlocking: cssBlocking)
++        let cssCompact = Compiler.compactCssRules(cssBlocking: cssBlocking, exportWide: exportWideSelectors)
+ 
+         compilationResult.cssBlockingWide = cssCompact.cssBlockingWide
++        compilationResult.exportedWideSelectors = cssCompact.exportedWideSelectors
+         compilationResult.cssBlockingDomainSensitive = cssCompact.cssBlockingDomainSensitive
+         compilationResult.cssBlockingGenericDomainSensitive =
+             cssCompact.cssBlockingGenericDomainSensitive
+@@ -161,12 +165,13 @@
+     /// - Parameters:
+     ///   - cssBlocking: A list of `css-display-none` content blocking rules that need to be converted.
+     /// - Returns: an object with cosmetic rules split into three arrays (wide/generic/domain-sensitive)
+-    static func compactCssRules(cssBlocking: [BlockerEntry]) -> CompactCssRulesData {
++    static func compactCssRules(cssBlocking: [BlockerEntry], exportWide: Bool = false) -> CompactCssRulesData {
+         var cssBlockingWide: [BlockerEntry] = []
+         var cssBlockingDomainSensitive: [BlockerEntry] = []
+         var cssBlockingGenericDomainSensitive: [BlockerEntry] = []
+ 
+         var wideSelectors: [String] = []
++        var exportedWideSelectors: [String] = []
+ 
+         for entry in cssBlocking {
+             if let domains = entry.trigger.ifDomain, !domains.isEmpty {
+@@ -178,6 +183,11 @@
+             } else if let frameUrls = entry.trigger.unlessFrameUrl, !frameUrls.isEmpty {
+                 cssBlockingGenericDomainSensitive.append(entry)
+             } else if let selector = entry.action.selector,
++                entry.trigger.urlFilter == BlockerEntryFactory.URL_FILTER_COSMETIC_RULES,
++                exportWide
++            {
++                exportedWideSelectors.append(selector)
++            } else if let selector = entry.action.selector,
+                 entry.trigger.urlFilter == BlockerEntryFactory.URL_FILTER_COSMETIC_RULES
+             {
+                 wideSelectors.append(selector)
+@@ -203,6 +213,7 @@
+         )
+ 
+         return CompactCssRulesData(
++            exportedWideSelectors: exportedWideSelectors,
+             cssBlockingWide: cssBlockingWide,
+             cssBlockingDomainSensitive: cssBlockingDomainSensitive,
+             cssBlockingGenericDomainSensitive: cssBlockingGenericDomainSensitive
+@@ -301,6 +312,7 @@
+ 
+     /// Represents the result of compacting `css-display-none` rules.
+     struct CompactCssRulesData {
++        var exportedWideSelectors: [String] = []
+         var cssBlockingWide: [BlockerEntry]
+         var cssBlockingDomainSensitive: [BlockerEntry]
+         var cssBlockingGenericDomainSensitive: [BlockerEntry]
+diff -ruN a/Sources/ContentBlockerConverter/ContentBlockerConverter.swift b/Sources/ContentBlockerConverter/ContentBlockerConverter.swift
+--- a/Sources/ContentBlockerConverter/ContentBlockerConverter.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/ContentBlockerConverter.swift	2026-12-07 22:16:23
+@@ -14,6 +14,11 @@
+     ///   - maxJsonSizeBytes: maximum size for the rules JSON. Due to iOS bug we
+     ///     have to limit that size. Read more about the bug in
+     ///     [issue #56](https://github.com/AdguardTeam/SafariConverterLib/issues/56).
++    ///   - exportGenericCosmetics: Kite local patch: return the generic element hiding
++    ///     selectors (`genericSelectors`) and their exceptions instead of WebKit's
++    ///     global stylesheet, which costs every document 10–30 ms with large lists.
++    ///   - maxRules: maximum number of Safari rules (default: the Safari
++    ///     version's limit). Kite local patch: BlockerKit shards larger outputs.
+     ///   - progress: provides a way to cancel conversion earlier.
+     /// - Returns:
+     ///   - Conversion result that contains the Safari rules JSON and additional
+@@ -23,6 +28,8 @@
+         safariVersion: SafariVersion = .safari13,
+         advancedBlocking: Bool = false,
+         maxJsonSizeBytes: Int? = nil,
++        maxRules: Int? = nil,
++        exportGenericCosmetics: Bool = false,
+         progress: Progress? = nil
+     ) -> ConversionResult {
+         var shouldContinue: Bool {
+@@ -56,12 +63,15 @@
+         }
+ 
+         let compiler = Compiler(errorsCounter: errorsCounter, version: safariVersion)
++        compiler.exportWideSelectors = exportGenericCosmetics
+ 
+         // Compile simple rules to Safari content blocking JSON.
+         let compilationResult = compiler.compileRules(rules: simpleRules, progress: progress)
+ 
+         // Compose the Safari content blocking JSON.
+-        let rulesLimit = safariVersion.rulesLimit
++        // Kite local patch "max-rules-override": callers that shard the output
++        // themselves pass a larger limit instead of losing the trailing exceptions.
++        let rulesLimit = maxRules ?? safariVersion.rulesLimit
+         let result = SafariCbBuilder.buildCbJson(
+             from: compilationResult,
+             maxRules: rulesLimit,
+@@ -75,7 +85,7 @@
+             ? advancedRules.map { $0.ruleText }.joined(separator: "\n") : nil
+ 
+         // Prepare the conversion result.
+-        let conversionResult = ConversionResult(
++        var conversionResult = ConversionResult(
+             sourceRulesCount: allRules.count,
+             sourceSafariCompatibleRulesCount: safariCompatibleRulesCount,
+             safariRulesCount: result.rulesCount,
+@@ -85,6 +95,15 @@
+             safariRulesJSON: result.json,
+             advancedRulesText: advancedBlockingText
+         )
++
++        if exportGenericCosmetics {
++            conversionResult.genericSelectors = compilationResult.exportedWideSelectors
++            let exceptions = compilationResult.cssBlockingGenericHideExceptions
++                + compilationResult.cssElemhideExceptions + compilationResult.documentExceptions
++            if !exceptions.isEmpty {
++                conversionResult.genericExceptionsJSON = BlockerEntryEncoder().encode(entries: exceptions, maxJsonSizeBytes: nil).0
++            }
++        }
+ 
+         Logger.log("(ContentBlockerConverter) - Compilation result: \(conversionResult)")
+ 
+diff -ruN a/Sources/ContentBlockerConverter/ConversionResult.swift b/Sources/ContentBlockerConverter/ConversionResult.swift
+--- a/Sources/ContentBlockerConverter/ConversionResult.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/ConversionResult.swift	2026-12-07 22:16:23
+@@ -53,6 +53,15 @@
+     /// AdGuard rules that need to be interpreted by web extension (or app extension).
+     public let advancedRulesText: String?
+ 
++    /// Kite local patch "generic-cosmetics-export": with `exportGenericCosmetics`, the
++    /// generic (domain-less, condition-less) element hiding selectors, one per rule,
++    /// left out of `safariRulesJSON` so the caller can apply them itself.
++    public var genericSelectors: [String] = []
++
++    /// With `exportGenericCosmetics`: the `$generichide`, `$elemhide` and `$document`
++    /// exceptions (Safari rules JSON) that turn generic element hiding off for a page.
++    public var genericExceptionsJSON: String?
++
+     /// String representation of the conversion result
+     public var description: String {
+         return """
+diff -ruN a/Sources/ContentBlockerConverter/Rules/NetworkRule.swift b/Sources/ContentBlockerConverter/Rules/NetworkRule.swift
+--- a/Sources/ContentBlockerConverter/Rules/NetworkRule.swift	2026-12-07 22:16:23
++++ b/Sources/ContentBlockerConverter/Rules/NetworkRule.swift	2026-12-07 22:16:23
+@@ -130,6 +130,16 @@
+             return false
+         }
+ 
++        // Kite local patch `badfilter-exact-options`: `$badfilter` cancels the rule with
++        // the same options only. Without this `||example.com^$badfilter` (uBO's way to
++        // replace an over-broad `||example.com^` with `||example.com^$3p`) also removed
++        // the `$3p` / `$third-party` rules, leaving the tracker unblocked.
++        if isCheckThirdParty != specifiedRule.isCheckThirdParty || isThirdParty != specifiedRule.isThirdParty
++            || isMatchCase != specifiedRule.isMatchCase || isImportant != specifiedRule.isImportant
++            || requestMethods != specifiedRule.requestMethods {
++            return false
++        }
++
+         if permittedContentType != specifiedRule.permittedContentType {
+             return false
+         }
+@@ -294,9 +304,12 @@
+ 
+         // Rules of these types can be applied to documents only:
+         // $jsinject, $elemhide, $urlblock, $genericblock, $generichide and $content for whitelist rules.
+-        // $popup - for url blocking
++        // A $popup rule without an explicit content type also targets documents internally.
+         if !enabledOptions.isDisjoint(with: .documentLevel) {
+-            if permittedContentType != .subdocument {
++            let popupHasExplicitContentType =
++                isOptionEnabled(option: .popup)
++                && permittedContentType != .all
++            if permittedContentType != .subdocument && !popupHasExplicitContentType {
+                 permittedContentType = .document
+             }
+         }
+diff -ruN a/Sources/FilterEngine/FilterEngine.swift b/Sources/FilterEngine/FilterEngine.swift
+--- a/Sources/FilterEngine/FilterEngine.swift	2026-12-07 22:16:23
++++ b/Sources/FilterEngine/FilterEngine.swift	2026-12-07 22:16:23
+@@ -134,6 +134,18 @@
+         return filterMatchResult(result: res)
+     }
+ 
++    /// Kite local patch `rules-for-domain`: the rules whose `permittedDomains` contain exactly
++    /// `domain` (one domain-trie lookup, no URL matching). BlockerKit stores uBlock Origin's
++    /// `site>>` rules under synthetic domains and asks for them by name.
++    public func rules(forPermittedDomain domain: String) -> [FilterRule] {
++        var seen = Set<UInt32>()
++        var result: [FilterRule] = []
++        for index in domainTrie.collectPayload(word: domain) where seen.insert(index).inserted {
++            if let rule = try? getRule(by: index), rule.permittedDomains.contains(domain) { result.append(rule) }
++        }
++        return result
++    }
++
+     /// Filters cosmetic rules from match result and removes rules
+     /// that are disabled by network rule or negated.
+     private func filterMatchResult(result: MatchResult) -> [FilterRule] {
+diff -ruN a/Sources/FilterEngine/FilterEngineSerialization.swift b/Sources/FilterEngine/FilterEngineSerialization.swift
+--- a/Sources/FilterEngine/FilterEngineSerialization.swift	2026-12-07 22:16:23
++++ b/Sources/FilterEngine/FilterEngineSerialization.swift	2026-12-07 22:16:23
+@@ -66,7 +66,8 @@
+     static func readTries(
+         from indexFileURL: URL
+     ) throws -> SerializedData {
+-        let data = try Data(contentsOf: indexFileURL)
++        // Kite local patch `mapped-engine-index`: mapped, not read; the tries keep slices of it.
++        let data = try Data(contentsOf: indexFileURL, options: .alwaysMapped)
+         var cursor = 0
+ 
+         // 1. Validate magic bytes
+@@ -132,8 +133,8 @@
+         }
+ 
+         // 5. Construct trie objects
+-        let domainTrie = ByteArrayTrie(from: Data(domainData))
+-        let shortcutsTrie = ByteArrayTrie(from: Data(shortcutsData))
++        let domainTrie = ByteArrayTrie(from: domainData)
++        let shortcutsTrie = ByteArrayTrie(from: shortcutsData)
+ 
+         return SerializedData(
+             domainTrie: domainTrie,
+diff -ruN a/Sources/FilterEngine/Utils/ByteArrayTrie.swift b/Sources/FilterEngine/Utils/ByteArrayTrie.swift
+--- a/Sources/FilterEngine/Utils/ByteArrayTrie.swift	2026-12-07 22:16:23
++++ b/Sources/FilterEngine/Utils/ByteArrayTrie.swift	2026-12-07 22:16:23
+@@ -54,6 +54,10 @@
+     /// The raw byte array that holds all trie nodes.
+     private var storage: [UInt8] = []
+ 
++    /// Kite local patch `mapped-engine-index`: a deserialized trie reads its nodes
++    /// straight from the (memory-mapped) index file instead of a heap copy.
++    private var mapped: Data?
++
+     /// The offset of the root node in `storage`.
+     private var rootOffset: UInt32 = 0
+ 
+@@ -70,29 +74,35 @@
+ 
+     /// Initialize from existing `Data` (deserialize).
+     public init(from data: Data) {
+-        // Just copy the bytes into storage
+-        self.storage = [UInt8](data)
++        // Kept as is (no copy): `data` may be a slice of a memory-mapped file.
++        self.mapped = data
+         // The root node is at offset 0
+         self.rootOffset = 0
+     }
+ 
++    /// The node bytes, from the mapped file or the in-memory build.
++    private func withBytes<R>(_ body: (UnsafeRawBufferPointer) -> R) -> R {
++        if let mapped { return mapped.withUnsafeBytes(body) }
++        return storage.withUnsafeBytes(body)
++    }
++
+     // MARK: - Serialization
+ 
+     /// Returns the number of underlying bytes.
+     public var count: Int {
+-        return storage.count
++        return mapped?.count ?? storage.count
+     }
+ 
+     /// Write to `Data`.
+     public func write() -> Data {
+-        return Data(storage)
++        return mapped ?? Data(storage)
+     }
+ 
+     // MARK: - Lookups
+ 
+     /// Find exact word; returns the payload if found, or `nil` if not present.
+     public func find(word: any StringProtocol) -> [UInt32]? {
+-        return storage.withUnsafeBytes { buffer in
++        return withBytes { buffer in
+             var currentNodeOffset = rootOffset
+ 
+             for character in word.utf8 {
+@@ -119,7 +129,7 @@
+     /// i.e., accumulate payload from the root, then from each node as we go deeper.
+     /// If any character is not found, we stop.
+     public func collectPayload(word: any StringProtocol) -> [UInt32] {
+-        return storage.withUnsafeBytes { buffer in
++        return withBytes { buffer in
+             var currentNodeOffset = rootOffset
+             var result: [UInt32] = []
+ 

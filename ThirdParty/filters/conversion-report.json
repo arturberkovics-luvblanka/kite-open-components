@@ -1,0 +1,162 @@
+{
+  "components" : [
+    {
+      "advancedRules" : 25096,
+      "compileMilliseconds" : 0,
+      "component" : "ads",
+      "droppedByWebKit" : [
+
+      ],
+      "duplicatesRemoved" : 6462,
+      "exceptionRules" : 11049,
+      "genericSelectors" : 13894,
+      "lists" : [
+        "adguard-base",
+        "easyprivacy",
+        "ublock-filters",
+        "ublock-privacy",
+        "ublock-badware",
+        "ublock-quick-fixes",
+        "ublock-unbreak",
+        "peter-lowe",
+        "brave-firstparty",
+        "hufilter",
+        "adguard-cname",
+        "local"
+      ],
+      "parameterRules" : 145,
+      "redirectRules" : 825,
+      "safariRules" : 296590,
+      "shards" : [
+        137899,
+        48379,
+        145,
+        110167
+      ],
+      "sourceRules" : 335081,
+      "unsupportedRules" : 1458
+    },
+    {
+      "advancedRules" : 3205,
+      "compileMilliseconds" : 0,
+      "component" : "cookies",
+      "droppedByWebKit" : [
+
+      ],
+      "duplicatesRemoved" : 6,
+      "exceptionRules" : 434,
+      "genericSelectors" : 15066,
+      "lists" : [
+        "easylist-cookie",
+        "ublock-cookies"
+      ],
+      "parameterRules" : 0,
+      "redirectRules" : 0,
+      "safariRules" : 9690,
+      "shards" : [
+        9690
+      ],
+      "sourceRules" : 28748,
+      "unsupportedRules" : 0
+    }
+  ],
+  "generated" : "2026-11-29T20:58:37Z",
+  "sources" : [
+    {
+      "bytes" : 7276798,
+      "component" : "ads",
+      "id" : "adguard-base",
+      "name" : "AdGuard Base (EasyList + AdGuard English)",
+      "sha256" : "21856576053f0a179d425f70ae9da74d326f42855df8398d2c460a1f40bf73d8",
+      "version" : "2.5.8.5"
+    },
+    {
+      "bytes" : 1582875,
+      "component" : "ads",
+      "id" : "easyprivacy",
+      "name" : "EasyPrivacy",
+      "sha256" : "406192a06e81c3f03a1db17e1dd56f7d117130614d4e6827e78ef0e972092daa",
+      "version" : "2.1.75.72"
+    },
+    {
+      "bytes" : 2504541,
+      "component" : "ads",
+      "id" : "ublock-filters",
+      "name" : "uBlock filters – Ads",
+      "sha256" : "987caea23ffd06e1af5f019964f6165d3716129406c827fd6efd558d011242d4"
+    },
+    {
+      "bytes" : 195383,
+      "component" : "ads",
+      "id" : "ublock-privacy",
+      "name" : "uBlock filters – Privacy",
+      "sha256" : "c65e08cab12eea3e5091e34f045f1c5caa2f26a5a4a47eb3ccbc25d315a9d01e"
+    },
+    {
+      "bytes" : 273512,
+      "component" : "ads",
+      "id" : "ublock-badware",
+      "name" : "uBlock filters – Badware risks",
+      "sha256" : "d76e1613accf6258b994f3b694102db580fd3b534dedfbc703273d3df40ddb79"
+    },
+    {
+      "bytes" : 78939,
+      "component" : "ads",
+      "id" : "ublock-quick-fixes",
+      "name" : "uBlock filters – Quick fixes",
+      "sha256" : "1834c527cefc732552da286413538d0d66e1dab4cb260514b6e975373b0fea6c"
+    },
+    {
+      "bytes" : 282030,
+      "component" : "ads",
+      "id" : "ublock-unbreak",
+      "name" : "uBlock filters – Unbreak",
+      "sha256" : "7408fa4731c50e2a1a910e1122941402699ddbab274476bd42ff069f401f0dbc"
+    },
+    {
+      "bytes" : 74617,
+      "component" : "ads",
+      "id" : "peter-lowe",
+      "name" : "Peter Lowe’s Ad and tracking server list",
+      "sha256" : "95a71bf18e44b6f133634c5d5c6933bcbb422dfeb47ebf2f2751a164571fc650",
+      "version" : "2.0.20.56"
+    },
+    {
+      "bytes" : 221335,
+      "component" : "ads",
+      "id" : "brave-firstparty",
+      "name" : "Brave First Party Adblock Filters",
+      "sha256" : "b849dd57dfe5ab36a073c47929600a375a4f6088a5e69ac9044e341e80879f5a"
+    },
+    {
+      "bytes" : 97733,
+      "component" : "ads",
+      "id" : "hufilter",
+      "name" : "Hufilter",
+      "sha256" : "c4736ab0eb09b5672d4e6d235ad6dfe91ce58d1a7b6f23811529d42c84e06d2f",
+      "version" : "202611251442"
+    },
+    {
+      "bytes" : 1299099,
+      "component" : "cookies",
+      "id" : "easylist-cookie",
+      "name" : "EasyList Cookie List",
+      "sha256" : "c52bb108ddb4d59422760733ac6fa11248a30779744d081479b6159e6d320ded",
+      "version" : "2.1.72.45"
+    },
+    {
+      "bytes" : 3460087,
+      "component" : "ads",
+      "id" : "adguard-cname",
+      "name" : "AdGuard CNAME-cloaked trackers",
+      "sha256" : "2fa7d7bf5e151073c9827586006806a3a9337456c838fe9e8fd812bb128430f6"
+    },
+    {
+      "bytes" : 378152,
+      "component" : "cookies",
+      "id" : "ublock-cookies",
+      "name" : "uBlock filters – Cookie Notices (refusals only)",
+      "sha256" : "ce6d9acd3e0e6dd5c4fe9c5a4b9fd8c8ce54e9ad1cadedd66c77f36e7ed702e6"
+    }
+  ]
+}
